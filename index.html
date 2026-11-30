@@ -527,10 +527,14 @@ async function updateTemps() {
 loadCloudData();
 </script>
 <script>
-// ⚠️ วางลิงก์ Web App URL ที่ได้จาก Google Apps Script ตรงนี้ (ลงท้ายด้วย /exec)
-const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxC7T4NpuMJPCHunv8Oz9OGa8c4f6gOpUn8dDUr62RdiLfHsVMIoyooP5Pxkd3LkeQcNg/exec";
+// ⚠️ วางลิงก์ Web App URL จาก Google Apps Script ของคุณตรงนี้ (ลงท้ายด้วย /exec)
+const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbz_ySKjs9eGftGfM81jRQPZb-kJAvNh6IpQSvr6gbHKm15M0pKxT3mJVpTObnDZ2MdulQ/exec";
 
-let usersDB = [];
+// ใส่บัญชีแอดมินสำรองไว้ในโค้ดด้วย (เผื่อเน็ตช้าหรือยังโหลด Sheet ไม่เสร็จ ก็ล็อกอินได้ทันที)
+let usersDB = [
+    { user: "admin", pass: "1234", name: "ผู้ดูแลระบบหลัก", approved: true, isAdmin: true }
+];
+
 let tempDatabase = {
     "08:00": [34.5, 31.5, 29.0, 28.5, 31.2, 28.0],
     "11:00": [36.8, 33.5, 31.2, 30.1, 34.0, 29.5],
@@ -538,26 +542,42 @@ let tempDatabase = {
 };
 let activeTime = "08:00";
 
-// ดึงข้อมูลทั้งหมดจาก Google Sheets มาแสดงบนหน้าเว็บ
+// ดึงข้อมูลจาก Google Sheets
 async function loadFromSheet() {
+    if (!SCRIPT_URL || SCRIPT_URL.includes("วางลิงก์")) {
+        showTime(activeTime);
+        return;
+    }
     try {
         const res = await fetch(SCRIPT_URL);
         const data = await res.json();
         
-        // แปลงข้อมูล Users
-        usersDB = data.users.map(r => ({
-            user: String(r[0]), pass: String(r[1]), name: r[2], approved: r[3] === "approved", isAdmin: String(r[0]) === "admin"
-        }));
+        if (data.users && data.users.length > 0) {
+            usersDB = data.users.map(r => ({
+                user: String(r[0]).trim(),
+                pass: String(r[1]).trim(),
+                name: String(r[2]).trim(),
+                approved: String(r[3]).trim() === "approved",
+                isAdmin: String(r[0]).trim() === "admin"
+            }));
+        }
         
-        // แปลงข้อมูล Temps
-        data.temps.forEach(r => {
-            tempDatabase[r[0]] = [Number(r[1]), Number(r[2]), Number(r[3]), Number(r[4]), Number(r[5]), Number(r[6])];
-        });
+        if (data.temps && data.temps.length > 0) {
+            data.temps.forEach(r => {
+                const timeKey = String(r[0]).trim();
+                if (timeKey) {
+                    tempDatabase[timeKey] = [
+                        Number(r[1]), Number(r[2]), Number(r[3]),
+                        Number(r[4]), Number(r[5]), Number(r[6])
+                    ];
+                }
+            });
+        }
         
         showTime(activeTime);
         renderUserList();
     } catch (err) {
-        console.log("กำลังโหลดข้อมูล...", err);
+        console.log("กำลังใช้ข้อมูลสำรอง:", err);
         showTime(activeTime);
     }
 }
@@ -573,12 +593,14 @@ async function doRegister() {
     const p = document.getElementById("regPass").value.trim();
     const n = document.getElementById("regName").value.trim();
 
-    if (!u || !p || !n) return alert("กรุณากรอกข้อมูลให้ครบทุกช่องครับ");
+    if (!u || !p || !n) return alert("⚠️ กรุณากรอกข้อมูลให้ครบทุกช่องครับ");
+    
     await loadFromSheet();
-    if (usersDB.find(x => x.user === u)) return alert("ชื่อผู้ใช้นี้มีคนใช้แล้วครับ");
+    if (usersDB.find(x => x.user === u)) return alert("❌ ชื่อผู้ใช้นี้มีคนใช้แล้วครับ");
 
     await fetch(SCRIPT_URL, {
         method: "POST",
+        mode: "no-cors", // ป้องกันเบราว์เซอร์บล็อกการส่งข้อมูลข้ามโดเมน
         body: JSON.stringify({ action: "register", user: u, pass: p, name: n })
     });
 
@@ -591,12 +613,16 @@ async function doRegister() {
 
 // เข้าสู่ระบบ
 async function doLogin() {
-    await loadFromSheet();
     const u = document.getElementById("logUser").value.trim();
     const p = document.getElementById("logPass").value.trim();
 
+    if (!u || !p) return alert("⚠️ กรุณากรอกชื่อผู้ใช้และรหัสผ่าน");
+
+    // โหลดข้อมูลล่าสุดจาก Sheet ก่อนเช็กล็อกอิน
+    await loadFromSheet();
+
     const found = usersDB.find(x => x.user === u && x.pass === p);
-    if (!found) return alert("❌ ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง");
+    if (!found) return alert("❌ ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง (แอดมินคือ admin / 1234)");
     if (!found.approved) return alert("⏳ บัญชีของ [" + found.name + "] ยังไม่ได้รับการรับรองจากแอดมิน!");
 
     document.getElementById("authBox").style.display = "none";
@@ -628,10 +654,15 @@ function renderUserList() {
 async function approveUser(username) {
     await fetch(SCRIPT_URL, {
         method: "POST",
+        mode: "no-cors",
         body: JSON.stringify({ action: "approve", targetUser: username })
     });
-    await loadFromSheet();
-    alert("✅ รับรองสิทธิ์เรียบร้อยแล้ว!");
+    
+    // รอ 1.5 วินาทีให้ Google Sheets บันทึกเสร็จแล้วดึงข้อมูลใหม่
+    setTimeout(async () => {
+        await loadFromSheet();
+        alert("✅ รับรองสิทธิ์ให้ " + username + " เรียบร้อยแล้ว!");
+    }, 1500);
 }
 
 async function refreshAdminData() {
@@ -703,6 +734,7 @@ async function updateTemps() {
     
     await fetch(SCRIPT_URL, {
         method: "POST",
+        mode: "no-cors",
         body: JSON.stringify({ action: "updateTemp", time: activeTime, values: newVals })
     });
     alert("✅ บันทึกอุณหภูมิเวลา " + activeTime + " น. ลง Google Sheets เรียบร้อยแล้ว!");
