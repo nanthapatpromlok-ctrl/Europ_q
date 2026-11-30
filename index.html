@@ -543,28 +543,27 @@ loadCloudData();
 </script>
 <script>
 // ⚠️ วางลิงก์ Web App URL จาก Google Apps Script ของคุณตรงนี้ (ลงท้ายด้วย /exec)
-const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxmG9uPPI3z30ICDwkvrCgoM_YBI9tJXtOScg4RewJkc6x4LzVxEQDziu5gPq3LOZBUjg/exec";
+const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbym2jC3AqvkXzNzBJzdMZWtzGW-IFec0zObLEE-T8JpAg3PpH-uxgfRkmkNEZOHCzZCKQ/exec";
 
-// ใส่บัญชีแอดมินสำรองไว้ในโค้ดด้วย (เผื่อเน็ตช้าหรือยังโหลด Sheet ไม่เสร็จ ก็ล็อกอินได้ทันที)
 let usersDB = [
-    { user: "admin", pass: "1234", name: "ผู้ดูแลระบบหลัก", approved: true, isAdmin: true }
+    { user: "admin", pass: "1234", name: "ผู้ดูแลระบบหลัก (Admin)", approved: true, isAdmin: true }
 ];
 
 let tempDatabase = {
-    "08:00": [34.5, 31.5, 29.0, 28.5, 31.2, 28.0],
+    "07:30": [34.5, 31.5, 29.0, 28.5, 31.2, 28.0],
     "11:00": [36.8, 33.5, 31.2, 30.1, 34.0, 29.5],
     "15:00": [35.2, 32.0, 30.5, 29.2, 32.5, 28.8]
 };
-let activeTime = "08:00";
+let activeTime = "07:30";
 
-// ดึงข้อมูลจาก Google Sheets
-async function loadFromSheet() {
+// 1. ดึงข้อมูลล่าสุดจาก Google Sheets (ระบุเลขคอลัมน์ r[0] - r[6] ครบถ้วน)
+async function loadFromSheet(updateInputs = true) {
     if (!SCRIPT_URL || SCRIPT_URL.includes("วางลิงก์")) {
-        showTime(activeTime);
+        showTime(activeTime, updateInputs);
         return;
     }
     try {
-        const res = await fetch(SCRIPT_URL);
+        const res = await fetch(SCRIPT_URL + "?t=" + new Date().getTime());
         const data = await res.json();
         
         if (data.users && data.users.length > 0) {
@@ -589,11 +588,11 @@ async function loadFromSheet() {
             });
         }
         
-        showTime(activeTime);
+        showTime(activeTime, updateInputs);
         renderUserList();
     } catch (err) {
-        console.log("กำลังใช้ข้อมูลสำรอง:", err);
-        showTime(activeTime);
+        console.log("กำลังซิงค์ข้อมูล:", err);
+        showTime(activeTime, updateInputs);
     }
 }
 
@@ -602,7 +601,7 @@ function toggleAuth(mode) {
     document.getElementById("regForm").style.display = mode === "reg" ? "block" : "none";
 }
 
-// สมัครขอรับรองสิทธิ์ -> ส่งเข้า Google Sheets
+// 2. สมัครขอรับรองสิทธิ์ -> ส่งเข้า Google Sheets
 async function doRegister() {
     const u = document.getElementById("regUser").value.trim();
     const p = document.getElementById("regPass").value.trim();
@@ -610,12 +609,12 @@ async function doRegister() {
 
     if (!u || !p || !n) return alert("⚠️ กรุณากรอกข้อมูลให้ครบทุกช่องครับ");
     
-    await loadFromSheet();
+    await loadFromSheet(false);
     if (usersDB.find(x => x.user === u)) return alert("❌ ชื่อผู้ใช้นี้มีคนใช้แล้วครับ");
 
     await fetch(SCRIPT_URL, {
         method: "POST",
-        mode: "no-cors", // ป้องกันเบราว์เซอร์บล็อกการส่งข้อมูลข้ามโดเมน
+        mode: "no-cors",
         body: JSON.stringify({ action: "register", user: u, pass: p, name: n })
     });
 
@@ -626,15 +625,14 @@ async function doRegister() {
     toggleAuth("login");
 }
 
-// เข้าสู่ระบบ
+// 3. เข้าสู่ระบบ
 async function doLogin() {
     const u = document.getElementById("logUser").value.trim();
     const p = document.getElementById("logPass").value.trim();
 
     if (!u || !p) return alert("⚠️ กรุณากรอกชื่อผู้ใช้และรหัสผ่าน");
 
-    // โหลดข้อมูลล่าสุดจาก Sheet ก่อนเช็กล็อกอิน
-    await loadFromSheet();
+    await loadFromSheet(true);
 
     const found = usersDB.find(x => x.user === u && x.pass === p);
     if (!found) return alert("❌ ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง (แอดมินคือ admin / 1234)");
@@ -665,7 +663,7 @@ function renderUserList() {
     `).join("");
 }
 
-// แอดมินกดรับรอง -> อัปเดตลง Google Sheets
+// 4. แอดมินกดรับรอง -> อัปเดตลง Google Sheets
 async function approveUser(username) {
     await fetch(SCRIPT_URL, {
         method: "POST",
@@ -673,15 +671,14 @@ async function approveUser(username) {
         body: JSON.stringify({ action: "approve", targetUser: username })
     });
     
-    // รอ 1.5 วินาทีให้ Google Sheets บันทึกเสร็จแล้วดึงข้อมูลใหม่
     setTimeout(async () => {
-        await loadFromSheet();
+        await loadFromSheet(false);
         alert("✅ รับรองสิทธิ์ให้ " + username + " เรียบร้อยแล้ว!");
     }, 1500);
 }
 
 async function refreshAdminData() {
-    await loadFromSheet();
+    await loadFromSheet(true);
     alert("🔄 ดึงรายชื่อล่าสุดจาก Google Sheets เรียบร้อย!");
 }
 
@@ -693,6 +690,7 @@ function logoutAdmin() {
     document.getElementById("logPass").value = "";
 }
 
+// 5. ระบบแสดงผลและอัปเดตอุณหภูมิ
 function getHeatColor(temp) {
     if (temp >= 34.0) return "#ef4444";
     if (temp >= 31.0) return "#f97316";
@@ -700,10 +698,10 @@ function getHeatColor(temp) {
     return "#38bdf8";
 }
 
-function showTime(timeStr) {
+function showTime(timeStr, updateInputs = true) {
     activeTime = timeStr;
     document.querySelectorAll(".time-btn").forEach(btn => btn.classList.remove("active"));
-    if (timeStr === "08:00" && document.getElementById("btn08")) document.getElementById("btn08").classList.add("active");
+    if (timeStr === "07:30" && document.getElementById("btn08")) document.getElementById("btn08").classList.add("active");
     if (timeStr === "11:00" && document.getElementById("btn11")) document.getElementById("btn11").classList.add("active");
     if (timeStr === "15:00" && document.getElementById("btn15")) document.getElementById("btn15").classList.add("active");
 
@@ -712,7 +710,7 @@ function showTime(timeStr) {
 
     const allHotspots = document.querySelectorAll(".hotspot");
     const allCards = document.querySelectorAll(".stat-card");
-    const temps = tempDatabase[timeStr];
+    const temps = tempDatabase[timeStr] || [34.5, 31.5, 29.0, 28.5, 31.2, 28.0];
 
     for (let i = 0; i < 6; i++) {
         const val = temps[i];
@@ -731,12 +729,13 @@ function showTime(timeStr) {
             if (cardTemp) cardTemp.innerText = val.toFixed(1) + "°";
             allCards[i].style.borderBottom = "3px solid " + color;
         }
-        const inputEl = document.getElementById("inTemp" + (i + 1));
-        if (inputEl) inputEl.value = val;
+        if (updateInputs) {
+            const inputEl = document.getElementById("inTemp" + (i + 1));
+            if (inputEl) inputEl.value = val;
+        }
     }
 }
 
-// บันทึกตัวเลขใหม่ลง Google Sheets
 async function updateTemps() {
     let newVals = [];
     for (let i = 0; i < 6; i++) {
@@ -745,15 +744,19 @@ async function updateTemps() {
         tempDatabase[activeTime][i] = isNaN(val) ? tempDatabase[activeTime][i] : val;
         newVals.push(tempDatabase[activeTime][i]);
     }
-    showTime(activeTime);
+    showTime(activeTime, true);
     
     await fetch(SCRIPT_URL, {
         method: "POST",
         mode: "no-cors",
         body: JSON.stringify({ action: "updateTemp", time: activeTime, values: newVals })
     });
-    alert("✅ บันทึกอุณหภูมิเวลา " + activeTime + " น. ลง Google Sheets เรียบร้อยแล้ว!");
+    alert("✅ อัปเดตอุณหภูมิเวลา " + activeTime + " น. ลง Google Sheets เรียบร้อยแล้ว!");
 }
 
-loadFromSheet();
+// เริ่มทำงานและซิงค์อัตโนมัติทุกๆ 5 วินาที
+loadFromSheet(true);
+setInterval(() => {
+    loadFromSheet(false);
+}, 5000);
 </script>
