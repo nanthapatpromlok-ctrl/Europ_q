@@ -204,196 +204,509 @@
     </button>
 </div>
 </div>
-    <script>
-        // นำลิงก์ Web app URL จาก Google Apps Script มาวางแทนที่ข้อความด้านล่างนี้
-        var API_URL = "https://script.google.com/macros/s/AKfycbwrTmfgBAGh3Q3DytcVn3f6t1OctytBi438uWVEy77drzWcbBmt48U5-WqyNZhMJd_m_w/exec";
-        var currentTime = '07:30';
+<script>
+// ================= 1. ระบบผู้ใช้งานและการรับรอง =================
+let usersDB = [
+    { user: "admin", pass: "1234", name: "ผู้ดูแลระบบหลัก (Admin)", approved: true, isAdmin: true }
+];
 
-        function applyColor(num, temp) {
-            var color = '#38bdf8';
-            if (temp >= 33.5) color = '#ef4444';
-            else if (temp >= 30.5) color = '#f97316';
-            else if (temp >= 27.0) color = '#eab308';
+function toggleAuth(mode) {
+    document.getElementById("loginForm").style.display = mode === "login" ? "block" : "none";
+    document.getElementById("regForm").style.display = mode === "reg" ? "block" : "none";
+}
 
-            document.getElementById('aura' + num).style.background = color;
-            document.getElementById('badge' + num).style.borderColor = color;
-            document.getElementById('mapTemp' + num).innerText = temp.toFixed(1) + ' °C';
-            document.getElementById('card' + num).style.borderBottomColor = color;
-            document.getElementById('cardTemp' + num).style.color = color;
-            document.getElementById('cardTemp' + num).innerText = temp.toFixed(1) + '°';
-        }
+function doRegister() {
+    const u = document.getElementById("regUser").value.trim();
+    const p = document.getElementById("regPass").value.trim();
+    const n = document.getElementById("regName").value.trim();
 
-        function showTime(timeStr) {
-            currentTime = timeStr;
-            var timeEl = document.getElementById('currentTimeText') || document.getElementById('timeLabel');
-            if (timeEl) timeEl.innerText = timeStr + ' น.';
+    if (!u || !p || !n) return alert("กรุณากรอกข้อมูลให้ครบทุกช่องครับ");
+    if (usersDB.find(x => x.user === u)) return alert("ชื่อผู้ใช้นี้มีคนใช้แล้วครับ");
 
-            var b1 = document.getElementById('btn08') || document.getElementById('btn1');
-            var b2 = document.getElementById('btn11') || document.getElementById('btn2');
-            var b3 = document.getElementById('btn15') || document.getElementById('btn3');
-            if (b1) b1.className = 'time-btn';
-            if (b2) b2.className = 'time-btn';
-            if (b3) b3.className = 'time-btn';
+    usersDB.push({ user: u, pass: p, name: n, approved: false, isAdmin: false });
+    alert("สมัครสำเร็จ! กรุณาให้แอดมินกดอนุมัติก่อนครับ");
+    document.getElementById("regUser").value = "";
+    document.getElementById("regPass").value = "";
+    document.getElementById("regName").value = "";
+    toggleAuth("login");
+}
 
-            var isMorning = (timeStr === '07:30' || timeStr === '08:00');
-            var suffix = isMorning ? '_08' : (timeStr === '11:00' ? '_11' : '_15');
-            if (isMorning && b1) b1.className = 'time-btn active';
-            else if (timeStr === '11:00' && b2) b2.className = 'time-btn active';
-            else if (timeStr === '15:00' && b3) b3.className = 'time-btn active';
+function doLogin() {
+    const u = document.getElementById("logUser").value.trim();
+    const p = document.getElementById("logPass").value.trim();
 
-            for (var i = 1; i <= 6; i++) {
-                var inputEl = document.getElementById('t' + i + suffix);
-                var val = inputEl ? (parseFloat(inputEl.value) || 25.0) : 25.0;
-                applyColor(i, val);
-            }
-        }
+    const found = usersDB.find(x => x.user === u && x.pass === p);
+    if (!found) return alert("ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง (แอดมินคือ admin / 1234)");
+    if (!found.approved) return alert("บัญชีของ [" + found.name + "] ยังไม่ได้รับการรับรองจากแอดมิน!");
 
-        function updateRealData() {
-            showTime(currentTime);
-            var payload = {};
-            var times = ['_08', '_11', '_15'];
-            for (var i = 1; i <= 6; i++) {
-                for (var j = 0; j < 3; j++) {
-                    var key = 't' + i + times[j];
-                    var el = document.getElementById(key);
-                    if (el) payload[key] = el.value;
-                }
-            }
+    document.getElementById("authBox").style.display = "none";
+    document.getElementById("adminEditBox").style.display = "block";
 
-            if (API_URL.indexOf("http") === -1) {
-                alert('✅ อัปเดตแผนที่เรียบร้อยแล้ว!');
-                return;
-            }
+    if (found.isAdmin) {
+        document.getElementById("adminApprovePanel").style.display = "block";
+        renderUserList();
+    }
+}
 
-            fetch(API_URL, {
-                method: 'POST',
-                body: JSON.stringify(payload)
-            }).then(function() {
-                alert('✅ บันทึกขึ้นระบบออนไลน์แล้ว! ทุกเครื่องจะเห็นค่านี้ตรงกันทันที');
-            }).catch(function() {
-                alert('⚠️ บันทึกไม่สำเร็จ กรุณาตรวจสอบลิงก์ API_URL');
-            });
-        }
-
-        function loadFromCloud() {
-            if (API_URL.indexOf("http") === -1) return;
-            fetch(API_URL)
-                .then(function(res) { return res.json(); })
-                .then(function(data) {
-                    if (Object.keys(data).length > 0) {
-                        for (var key in data) {
-                            var el = document.getElementById(key);
-                            if (el && document.activeElement !== el) {
-                                el.value = data[key];
-                            }
-                        }
-                        showTime(currentTime);
-                    }
-                });
-        }
-
-        showTime('07:30');
-        loadFromCloud();
-        setInterval(loadFromCloud, 5000);
-    </script>
-
-</body>
-</html>
-        <!-- กล่องเข้าสู่ระบบ Admin -->
-        <div id="loginBox" class="edit-box" style="text-align:center;">
-            <strong style="font-size:1.1em; color:#38bdf8;">🔐 ส่วนสำหรับผู้ดูแลระบบ (Admin)</strong>
-            <div style="font-size:0.85em; color:#94a3b8; margin:6px 0 14px;">กรอกรหัสผ่านเพื่อเปิดตารางแก้ไขค่าอุณหภูมิและอัปเดตข้อมูลออนไลน์</div>
-            <div style="display:flex; justify-content:center; gap:8px; flex-wrap:wrap;">
-                <input type="password" id="adminPassInput" placeholder="ใส่รหัสผ่าน (1234)" style="padding:10px 14px; border-radius:8px; border:1px solid #475569; background:#0f172a; color:white; font-size:1em; width:220px; text-align:center;">
-                <button onclick="checkAdminLogin()" style="background:#2563eb; color:white; border:none; padding:10px 22px; border-radius:8px; font-weight:bold; cursor:pointer; font-size:1em;">เข้าสู่ระบบ</button>
-            </div>
+function renderUserList() {
+    const container = document.getElementById("userListContainer");
+    const list = usersDB.filter(x => !x.isAdmin);
+    if (list.length === 0) {
+        container.innerHTML = "<p style='color:#94a3b8;'>ยังไม่มีผู้สมัครขอรับรองสิทธิ์</p>";
+        return;
+    }
+    container.innerHTML = list.map(u => `
+        <div style="display: flex; justify-content: space-between; align-items: center; padding: 8px; border-bottom: 1px solid #334155;">
+            <span><b>${u.name}</b> (${u.user}) - ${u.approved ? "✅ รับรองแล้ว" : "⏳ รอรับรอง"}</span>
+            ${!u.approved ? `<button onclick="approveUser('${u.user}')" style="background:#10b981; color:white; border:none; padding:5px 12px; border-radius:6px; cursor:pointer;">กดรับรอง</button>` : ""}
         </div>
+    `).join("");
+}
 
-        <!-- ตารางกรอกข้อมูล (แสดงเมื่อล็อกอินด้วยรหัส 1234 สำเร็จ) -->
-        <div id="adminPanel" class="edit-box" style="display:none;">
-            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:15px;">
-                <div>
-                    <strong style="font-size:1.15em; color:#34d399;">⚙️ ตารางกรอกค่าอุณหภูมิที่วัดได้จริง (°C)</strong>
-                    <div style="font-size:0.85em; color:#94a3b8; margin-top:4px;">พิมพ์ตัวเลขที่วัดได้ลงในช่อง แล้วกดปุ่มบันทึก (ระบบจะซิงค์ออนไลน์ไปที่ทุกเครื่อง)</div>
-                </div>
-                <button onclick="logoutAdmin()" style="background:#ef4444; color:white; border:none; padding:8px 14px; border-radius:8px; cursor:pointer; font-size:0.85em; font-weight:bold;">🚪 ออกจากระบบ</button>
-            </div>
+function approveUser(username) {
+    const target = usersDB.find(x => x.user === username);
+    if (target) {
+        target.approved = true;
+        renderUserList();
+    }
+}
 
-            <div style="overflow-x:auto;">
-                <table style="width:100%; border-collapse:collapse; text-align:center; min-width:480px;">
-                    <thead>
-                        <tr style="background:#0f172a; color:#38bdf8; border-bottom:2px solid #334155;">
-                            <th style="padding:12px; text-align:left;">สถานที่สำรวจ</th>
-                            <th style="padding:12px;">🌅 07:30 น.</th>
-                            <th style="padding:12px;">☀️ 11:00 น.</th>
-                            <th style="padding:12px;">🌇 15:00 น.</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr style="border-bottom:1px solid #334155;">
-                            <td style="padding:10px; text-align:left; font-weight:bold;">⚽ สนามฟุตบอล</td>
-                            <td style="padding:8px;"><input type="number" id="t1_08" value="25.5" step="0.1" style="width:85px; padding:8px; text-align:center; font-size:1em; font-weight:bold; background:#0f172a; color:white; border:1px solid #475569; border-radius:8px;"></td>
-                            <td style="padding:8px;"><input type="number" id="t1_11" value="32.0" step="0.1" style="width:85px; padding:8px; text-align:center; font-size:1em; font-weight:bold; background:#0f172a; color:white; border:1px solid #475569; border-radius:8px;"></td>
-                            <td style="padding:8px;"><input type="number" id="t1_15" value="34.5" step="0.1" style="width:85px; padding:8px; text-align:center; font-size:1em; font-weight:bold; background:#0f172a; color:white; border:1px solid #475569; border-radius:8px;"></td>
-                        </tr>
-                        <tr style="border-bottom:1px solid #334155;">
-                            <td style="padding:10px; text-align:left; font-weight:bold;">🏢 อาคาร 5</td>
-                            <td style="padding:8px;"><input type="number" id="t2_08" value="24.8" step="0.1" style="width:85px; padding:8px; text-align:center; font-size:1em; font-weight:bold; background:#0f172a; color:white; border:1px solid #475569; border-radius:8px;"></td>
-                            <td style="padding:8px;"><input type="number" id="t2_11" value="30.2" step="0.1" style="width:85px; padding:8px; text-align:center; font-size:1em; font-weight:bold; background:#0f172a; color:white; border:1px solid #475569; border-radius:8px;"></td>
-                            <td style="padding:8px;"><input type="number" id="t2_15" value="32.5" step="0.1" style="width:85px; padding:8px; text-align:center; font-size:1em; font-weight:bold; background:#0f172a; color:white; border:1px solid #475569; border-radius:8px;"></td>
-                        </tr>
-                        <tr style="border-bottom:1px solid #334155;">
-                            <td style="padding:10px; text-align:left; font-weight:bold;">🏢 อาคาร 2</td>
-                            <td style="padding:8px;"><input type="number" id="t3_08" value="24.5" step="0.1" style="width:85px; padding:8px; text-align:center; font-size:1em; font-weight:bold; background:#0f172a; color:white; border:1px solid #475569; border-radius:8px;"></td>
-                            <td style="padding:8px;"><input type="number" id="t3_11" value="29.5" step="0.1" style="width:85px; padding:8px; text-align:center; font-size:1em; font-weight:bold; background:#0f172a; color:white; border:1px solid #475569; border-radius:8px;"></td>
-                            <td style="padding:8px;"><input type="number" id="t3_15" value="31.5" step="0.1" style="width:85px; padding:8px; text-align:center; font-size:1em; font-weight:bold; background:#0f172a; color:white; border:1px solid #475569; border-radius:8px;"></td>
-                        </tr>
-                        <tr style="border-bottom:1px solid #334155;">
-                            <td style="padding:10px; text-align:left; font-weight:bold;">🏢 อาคาร 6</td>
-                            <td style="padding:8px;"><input type="number" id="t4_08" value="24.2" step="0.1" style="width:85px; padding:8px; text-align:center; font-size:1em; font-weight:bold; background:#0f172a; color:white; border:1px solid #475569; border-radius:8px;"></td>
-                            <td style="padding:8px;"><input type="number" id="t4_11" value="29.0" step="0.1" style="width:85px; padding:8px; text-align:center; font-size:1em; font-weight:bold; background:#0f172a; color:white; border:1px solid #475569; border-radius:8px;"></td>
-                            <td style="padding:8px;"><input type="number" id="t4_15" value="31.0" step="0.1" style="width:85px; padding:8px; text-align:center; font-size:1em; font-weight:bold; background:#0f172a; color:white; border:1px solid #475569; border-radius:8px;"></td>
-                        </tr>
-                        <tr style="border-bottom:1px solid #334155;">
-                            <td style="padding:10px; text-align:left; font-weight:bold;">🍽️ โรงอาหาร</td>
-                            <td style="padding:8px;"><input type="number" id="t5_08" value="25.0" step="0.1" style="width:85px; padding:8px; text-align:center; font-size:1em; font-weight:bold; background:#0f172a; color:white; border:1px solid #475569; border-radius:8px;"></td>
-                            <td style="padding:8px;"><input type="number" id="t5_11" value="31.0" step="0.1" style="width:85px; padding:8px; text-align:center; font-size:1em; font-weight:bold; background:#0f172a; color:white; border:1px solid #475569; border-radius:8px;"></td>
-                            <td style="padding:8px;"><input type="number" id="t5_15" value="33.0" step="0.1" style="width:85px; padding:8px; text-align:center; font-size:1em; font-weight:bold; background:#0f172a; color:white; border:1px solid #475569; border-radius:8px;"></td>
-                        </tr>
-                        <tr>
-                            <td style="padding:10px; text-align:left; font-weight:bold;">🏛️ หอประชุมใหญ่</td>
-                            <td style="padding:8px;"><input type="number" id="t6_08" value="24.0" step="0.1" style="width:85px; padding:8px; text-align:center; font-size:1em; font-weight:bold; background:#0f172a; color:white; border:1px solid #475569; border-radius:8px;"></td>
-                            <td style="padding:8px;"><input type="number" id="t6_11" value="28.2" step="0.1" style="width:85px; padding:8px; text-align:center; font-size:1em; font-weight:bold; background:#0f172a; color:white; border:1px solid #475569; border-radius:8px;"></td>
-                            <td style="padding:8px;"><input type="number" id="t6_15" value="29.8" step="0.1" style="width:85px; padding:8px; text-align:center; font-size:1em; font-weight:bold; background:#0f172a; color:white; border:1px solid #475569; border-radius:8px;"></td>
-                        </tr>
-                    </tbody>
-                </table>
-            </div>
+function logoutAdmin() {
+    document.getElementById("adminEditBox").style.display = "none";
+    document.getElementById("adminApprovePanel").style.display = "none";
+    document.getElementById("authBox").style.display = "block";
+    document.getElementById("logUser").value = "";
+    document.getElementById("logPass").value = "";
+}
 
-            <div style="text-align:center; margin-top:18px;">
-                <button class="update-btn" onclick="updateRealData()" style="padding:12px 28px; font-size:1em;">✅ อัปเดตแผนที่และซิงค์ออนไลน์</button>
-            </div>
-        </div>
-    </div>
+// ================= 2. ระบบปรับอุณหภูมิและแผนที่ =================
+let tempDatabase = {
+    "07:30": [34.5, 31.5, 29.0, 28.5, 31.2, 28.0],
+    "11:00": [36.8, 33.5, 31.2, 30.1, 34.0, 29.5],
+    "15:00": [35.2, 32.0, 30.5, 29.2, 32.5, 28.8]
+};
+let activeTime = "07:30";
 
-    <footer>โครงงานวิทยาศาสตร์และเทคโนโลยี ชั้นมัธยมศึกษาปีที่ 3 • โรงเรียนชัยบาดาลวิทยา</footer>
+function getHeatColor(temp) {
+    if (temp >= 34.0) return "#ef4444"; // แดง (ร้อนจัด)
+    if (temp >= 31.0) return "#f97316"; // ส้ม (อุ่น)
+    if (temp >= 28.5) return "#eab308"; // เหลือง (ปกติ)
+    return "#38bdf8";                   // ฟ้า (เย็น)
+}
 
-    <script>
-        var ADMIN_PASSWORD = "1234"; // รหัสผ่านสำหรับ Admin
-        var API_URL = "https://google.com";
-        var currentTime = '07:30';
+function showTime(timeStr) {
+    activeTime = timeStr;
+    
+    // เปลี่ยนสีปุ่มเวลา
+    document.querySelectorAll(".time-btn").forEach(btn => btn.classList.remove("active"));
+    if (timeStr === "07:30" && document.getElementById("btn08")) document.getElementById("btn08").classList.add("active");
+    if (timeStr === "11:00" && document.getElementById("btn11")) document.getElementById("btn11").classList.add("active");
+    if (timeStr === "15:00" && document.getElementById("btn15")) document.getElementById("btn15").classList.add("active");
 
-        function checkAdminLogin() {
-            var pass = document.getElementById('adminPassInput').value;
-            if (pass === ADMIN_PASSWORD) {
-                document.getElementById('loginBox').style.display = 'none';
-                document.getElementById('adminPanel').style.display = 'block';
-                document.getElementById('adminPassInput').value = '';
-            } else {
-                alert('❌ รหัสผ่านไม่ถูกต้อง กรุณาลองใหม่อีกครั้ง');
-            }
+    if (document.getElementById("currentTimeText")) document.getElementById("currentTimeText").innerText = timeStr + " น.";
+    if (document.getElementById("editTimeLabel")) document.getElementById("editTimeLabel").innerText = timeStr;
+
+    const allHotspots = document.querySelectorAll(".hotspot");
+    const allCards = document.querySelectorAll(".stat-card");
+    const temps = tempDatabase[timeStr];
+
+    for (let i = 0; i < 6; i++) {
+        const val = temps[i];
+        const color = getHeatColor(val);
+
+        // 1. เปลี่ยนค่าบนแผนที่ด้านบน
+        if (allHotspots[i]) {
+            const pinTemp = allHotspots[i].querySelector(".pin-temp");
+            const heatAura = allHotspots[i].querySelector(".heat-aura");
+            const pinBadge = allHotspots[i].querySelector(".pin-badge");
+
+            if (pinTemp) pinTemp.innerText = val.toFixed(1) + " °C";
+            if (heatAura) heatAura.style.background = color;
+            if (pinBadge) pinBadge.style.borderColor = color;
         }
 
-        function logoutAdmin() {
-            document.getElementById('adminPanel').style.display = 'none';
-   
+        // 2. เปลี่ยนค่าในการ์ดด้านล่าง
+        if (allCards[i]) {
+            const cardTemp = allCards[i].querySelector(".stat-temp");
+            if (cardTemp) cardTemp.innerText = val.toFixed(1) + "°";
+            allCards[i].style.borderBottom = "3px solid " + color;
+        }
+
+        // 3. นำตัวเลขไปใส่ในช่องกรอก
+        const inputEl = document.getElementById("inTemp" + (i + 1));
+        if (inputEl) inputEl.value = val;
+    }
+}
+
+function updateTemps() {
+    for (let i = 0; i < 6; i++) {
+        const inputEl = document.getElementById("inTemp" + (i + 1));
+        if (inputEl) {
+            const val = parseFloat(inputEl.value);
+            if (!isNaN(val)) {
+                tempDatabase[activeTime][i] = val;
+            }
+        }
+    }
+    showTime(activeTime);
+    alert("อัปเดตอุณหภูมิเวลา " + activeTime + " น. เรียบร้อยแล้ว!");
+}
+
+// เริ่มทำงานทันทีเมื่อเปิดหน้าเว็บ
+showTime("07:30");
+</script>
+<script>
+const DB_URL = "https://firebasedatabase.app";
+
+let usersDB = [
+    { user: "admin", pass: "1234", name: "ผู้ดูแลระบบหลัก (Admin)", approved: true, isAdmin: true }
+];
+
+let tempDatabase = {
+    "07:30": [34.5, 31.5, 29.0, 28.5, 31.2, 28.0],
+    "11:00": [36.8, 33.5, 31.2, 30.1, 34.0, 29.5],
+    "15:00": [35.2, 32.0, 30.5, 29.2, 32.5, 28.8]
+};
+let activeTime = "07:30";
+
+async function loadCloudData() {
+    try {
+        const resUsers = await fetch(DB_URL + "/users.json");
+        const dataUsers = await resUsers.json();
+        if (dataUsers) usersDB = dataUsers;
+
+        const resTemps = await fetch(DB_URL + "/temps.json");
+        const dataTemps = await resTemps.json();
+        if (dataTemps) tempDatabase = dataTemps;
+
+        showTime(activeTime);
+        renderUserList();
+    } catch (e) {
+        showTime(activeTime);
+    }
+}
+
+async function saveCloudData() {
+    await fetch(DB_URL + "/users.json", { method: "PUT", body: JSON.stringify(usersDB) });
+    await fetch(DB_URL + "/temps.json", { method: "PUT", body: JSON.stringify(tempDatabase) });
+}
+
+function toggleAuth(mode) {
+    document.getElementById("loginForm").style.display = mode === "login" ? "block" : "none";
+    document.getElementById("regForm").style.display = mode === "reg" ? "block" : "none";
+}
+
+async function doRegister() {
+    const u = document.getElementById("regUser").value.trim();
+    const p = document.getElementById("regPass").value.trim();
+    const n = document.getElementById("regName").value.trim();
+
+    if (!u || !p || !n) return alert("กรุณากรอกข้อมูลให้ครบทุกช่องครับ");
+    await loadCloudData();
+
+    if (usersDB.find(x => x.user === u)) return alert("ชื่อผู้ใช้นี้มีคนใช้แล้วครับ");
+
+    usersDB.push({ user: u, pass: p, name: n, approved: false, isAdmin: false });
+    await saveCloudData();
+
+    alert("✅ ส่งคำขอขึ้นระบบออนไลน์เรียบร้อย! รอแอดมินกดรับรองครับ");
+    document.getElementById("regUser").value = "";
+    document.getElementById("regPass").value = "";
+    document.getElementById("regName").value = "";
+    toggleAuth("login");
+}
+
+async function doLogin() {
+    await loadCloudData();
+    const u = document.getElementById("logUser").value.trim();
+    const p = document.getElementById("logPass").value.trim();
+
+    const found = usersDB.find(x => x.user === u && x.pass === p);
+    if (!found) return alert("❌ ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง");
+    if (!found.approved) return alert("⏳ บัญชีของ [" + found.name + "] ยังไม่ได้รับการรับรองจากแอดมิน!");
+
+    document.getElementById("authBox").style.display = "none";
+    document.getElementById("adminEditBox").style.display = "block";
+
+    if (found.isAdmin) {
+        document.getElementById("adminApprovePanel").style.display = "block";
+        renderUserList();
+    }
+}
+
+function renderUserList() {
+    const container = document.getElementById("userListContainer");
+    if (!container) return;
+    const list = usersDB.filter(x => !x.isAdmin);
+    if (list.length === 0) {
+        container.innerHTML = "<p style='color:#94a3b8;'>ยังไม่มีผู้สมัครขอรับรองสิทธิ์</p>";
+        return;
+    }
+    container.innerHTML = list.map(u => `
+        <div style="display: flex; justify-content: space-between; align-items: center; padding: 8px; border-bottom: 1px solid #334155;">
+            <span><b>${u.name}</b> (${u.user}) - ${u.approved ? "✅ รับรองแล้ว" : "⏳ รอรับรอง"}</span>
+            ${!u.approved ? `<button onclick="approveUser('${u.user}')" style="background:#10b981; color:white; border:none; padding:5px 12px; border-radius:6px; cursor:pointer;">กดรับรอง</button>` : ""}
+        </div>
+    `).join("");
+}
+
+async function approveUser(username) {
+    const target = usersDB.find(x => x.user === username);
+    if (target) {
+        target.approved = true;
+        await saveCloudData();
+        renderUserList();
+        alert("✅ รับรองสิทธิ์ให้ " + target.name + " เรียบร้อยแล้ว!");
+    }
+}
+
+function logoutAdmin() {
+    document.getElementById("adminEditBox").style.display = "none";
+    document.getElementById("adminApprovePanel").style.display = "none";
+    document.getElementById("authBox").style.display = "block";
+    document.getElementById("logUser").value = "";
+    document.getElementById("logPass").value = "";
+}
+
+function getHeatColor(temp) {
+    if (temp >= 34.0) return "#ef4444";
+    if (temp >= 31.0) return "#f97316";
+    if (temp >= 28.5) return "#eab308";
+    return "#38bdf8";
+}
+
+function showTime(timeStr) {
+    activeTime = timeStr;
+    document.querySelectorAll(".time-btn").forEach(btn => btn.classList.remove("active"));
+    if (timeStr === "07:30" && document.getElementById("btn08")) document.getElementById("btn08").classList.add("active");
+    if (timeStr === "11:00" && document.getElementById("btn11")) document.getElementById("btn11").classList.add("active");
+    if (timeStr === "15:00" && document.getElementById("btn15")) document.getElementById("btn15").classList.add("active");
+
+    if (document.getElementById("currentTimeText")) document.getElementById("currentTimeText").innerText = timeStr + " น.";
+    if (document.getElementById("editTimeLabel")) document.getElementById("editTimeLabel").innerText = timeStr;
+
+    const allHotspots = document.querySelectorAll(".hotspot");
+    const allCards = document.querySelectorAll(".stat-card");
+    const temps = tempDatabase[timeStr];
+
+    for (let i = 0; i < 6; i++) {
+        const val = temps[i];
+        const color = getHeatColor(val);
+
+        if (allHotspots[i]) {
+            const pinTemp = allHotspots[i].querySelector(".pin-temp");
+            const heatAura = allHotspots[i].querySelector(".heat-aura");
+            const pinBadge = allHotspots[i].querySelector(".pin-badge");
+            if (pinTemp) pinTemp.innerText = val.toFixed(1) + " °C";
+            if (heatAura) heatAura.style.background = color;
+            if (pinBadge) pinBadge.style.borderColor = color;
+        }
+        if (allCards[i]) {
+            const cardTemp = allCards[i].querySelector(".stat-temp");
+            if (cardTemp) cardTemp.innerText = val.toFixed(1) + "°";
+            allCards[i].style.borderBottom = "3px solid " + color;
+        }
+        const inputEl = document.getElementById("inTemp" + (i + 1));
+        if (inputEl) inputEl.value = val;
+    }
+}
+
+async function updateTemps() {
+    for (let i = 0; i < 6; i++) {
+        const inputEl = document.getElementById("inTemp" + (i + 1));
+        if (inputEl) {
+            const val = parseFloat(inputEl.value);
+            if (!isNaN(val)) tempDatabase[activeTime][i] = val;
+        }
+    }
+    showTime(activeTime);
+    await saveCloudData();
+    alert("✅ อัปเดตอุณหภูมิเวลา " + activeTime + " น. ขึ้นออนไลน์เรียบร้อยแล้ว!");
+}
+
+loadCloudData();
+</script>
+<script>
+// ⚠️ วางลิงก์ Web App URL ที่ได้จาก Google Apps Script ตรงนี้ (ลงท้ายด้วย /exec)
+const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxC7T4NpuMJPCHunv8Oz9OGa8c4f6gOpUn8dDUr62RdiLfHsVMIoyooP5Pxkd3LkeQcNg/exec";
+
+let usersDB = [];
+let tempDatabase = {
+    "08:00": [34.5, 31.5, 29.0, 28.5, 31.2, 28.0],
+    "11:00": [36.8, 33.5, 31.2, 30.1, 34.0, 29.5],
+    "15:00": [35.2, 32.0, 30.5, 29.2, 32.5, 28.8]
+};
+let activeTime = "08:00";
+
+// ดึงข้อมูลทั้งหมดจาก Google Sheets มาแสดงบนหน้าเว็บ
+async function loadFromSheet() {
+    try {
+        const res = await fetch(SCRIPT_URL);
+        const data = await res.json();
+        
+        // แปลงข้อมูล Users
+        usersDB = data.users.map(r => ({
+            user: String(r[0]), pass: String(r[1]), name: r[2], approved: r[3] === "approved", isAdmin: String(r[0]) === "admin"
+        }));
+        
+        // แปลงข้อมูล Temps
+        data.temps.forEach(r => {
+            tempDatabase[r[0]] = [Number(r[1]), Number(r[2]), Number(r[3]), Number(r[4]), Number(r[5]), Number(r[6])];
+        });
+        
+        showTime(activeTime);
+        renderUserList();
+    } catch (err) {
+        console.log("กำลังโหลดข้อมูล...", err);
+        showTime(activeTime);
+    }
+}
+
+function toggleAuth(mode) {
+    document.getElementById("loginForm").style.display = mode === "login" ? "block" : "none";
+    document.getElementById("regForm").style.display = mode === "reg" ? "block" : "none";
+}
+
+// สมัครขอรับรองสิทธิ์ -> ส่งเข้า Google Sheets
+async function doRegister() {
+    const u = document.getElementById("regUser").value.trim();
+    const p = document.getElementById("regPass").value.trim();
+    const n = document.getElementById("regName").value.trim();
+
+    if (!u || !p || !n) return alert("กรุณากรอกข้อมูลให้ครบทุกช่องครับ");
+    await loadFromSheet();
+    if (usersDB.find(x => x.user === u)) return alert("ชื่อผู้ใช้นี้มีคนใช้แล้วครับ");
+
+    await fetch(SCRIPT_URL, {
+        method: "POST",
+        body: JSON.stringify({ action: "register", user: u, pass: p, name: n })
+    });
+
+    alert("✅ ส่งคำขอเข้า Google Sheets เรียบร้อย! รอแอดมินกดอนุมัติครับ");
+    document.getElementById("regUser").value = "";
+    document.getElementById("regPass").value = "";
+    document.getElementById("regName").value = "";
+    toggleAuth("login");
+}
+
+// เข้าสู่ระบบ
+async function doLogin() {
+    await loadFromSheet();
+    const u = document.getElementById("logUser").value.trim();
+    const p = document.getElementById("logPass").value.trim();
+
+    const found = usersDB.find(x => x.user === u && x.pass === p);
+    if (!found) return alert("❌ ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง");
+    if (!found.approved) return alert("⏳ บัญชีของ [" + found.name + "] ยังไม่ได้รับการรับรองจากแอดมิน!");
+
+    document.getElementById("authBox").style.display = "none";
+    document.getElementById("adminEditBox").style.display = "block";
+
+    if (found.isAdmin) {
+        document.getElementById("adminApprovePanel").style.display = "block";
+        renderUserList();
+    }
+}
+
+function renderUserList() {
+    const container = document.getElementById("userListContainer");
+    if (!container) return;
+    const list = usersDB.filter(x => !x.isAdmin);
+    if (list.length === 0) {
+        container.innerHTML = "<p style='color:#94a3b8;'>ยังไม่มีผู้สมัครขอรับรองสิทธิ์</p>";
+        return;
+    }
+    container.innerHTML = list.map(u => `
+        <div style="display: flex; justify-content: space-between; align-items: center; padding: 8px; border-bottom: 1px solid #334155;">
+            <span><b>${u.name}</b> (${u.user}) - ${u.approved ? "✅ รับรองแล้ว" : "⏳ รอรับรอง"}</span>
+            ${!u.approved ? `<button onclick="approveUser('${u.user}')" style="background:#10b981; color:white; border:none; padding:5px 12px; border-radius:6px; cursor:pointer;">กดรับรอง</button>` : ""}
+        </div>
+    `).join("");
+}
+
+// แอดมินกดรับรอง -> อัปเดตลง Google Sheets
+async function approveUser(username) {
+    await fetch(SCRIPT_URL, {
+        method: "POST",
+        body: JSON.stringify({ action: "approve", targetUser: username })
+    });
+    await loadFromSheet();
+    alert("✅ รับรองสิทธิ์เรียบร้อยแล้ว!");
+}
+
+async function refreshAdminData() {
+    await loadFromSheet();
+    alert("🔄 ดึงรายชื่อล่าสุดจาก Google Sheets เรียบร้อย!");
+}
+
+function logoutAdmin() {
+    document.getElementById("adminEditBox").style.display = "none";
+    document.getElementById("adminApprovePanel").style.display = "none";
+    document.getElementById("authBox").style.display = "block";
+    document.getElementById("logUser").value = "";
+    document.getElementById("logPass").value = "";
+}
+
+function getHeatColor(temp) {
+    if (temp >= 34.0) return "#ef4444";
+    if (temp >= 31.0) return "#f97316";
+    if (temp >= 28.5) return "#eab308";
+    return "#38bdf8";
+}
+
+function showTime(timeStr) {
+    activeTime = timeStr;
+    document.querySelectorAll(".time-btn").forEach(btn => btn.classList.remove("active"));
+    if (timeStr === "08:00" && document.getElementById("btn08")) document.getElementById("btn08").classList.add("active");
+    if (timeStr === "11:00" && document.getElementById("btn11")) document.getElementById("btn11").classList.add("active");
+    if (timeStr === "15:00" && document.getElementById("btn15")) document.getElementById("btn15").classList.add("active");
+
+    if (document.getElementById("currentTimeText")) document.getElementById("currentTimeText").innerText = timeStr + " น.";
+    if (document.getElementById("editTimeLabel")) document.getElementById("editTimeLabel").innerText = timeStr;
+
+    const allHotspots = document.querySelectorAll(".hotspot");
+    const allCards = document.querySelectorAll(".stat-card");
+    const temps = tempDatabase[timeStr];
+
+    for (let i = 0; i < 6; i++) {
+        const val = temps[i];
+        const color = getHeatColor(val);
+
+        if (allHotspots[i]) {
+            const pinTemp = allHotspots[i].querySelector(".pin-temp");
+            const heatAura = allHotspots[i].querySelector(".heat-aura");
+            const pinBadge = allHotspots[i].querySelector(".pin-badge");
+            if (pinTemp) pinTemp.innerText = val.toFixed(1) + " °C";
+            if (heatAura) heatAura.style.background = color;
+            if (pinBadge) pinBadge.style.borderColor = color;
+        }
+        if (allCards[i]) {
+            const cardTemp = allCards[i].querySelector(".stat-temp");
+            if (cardTemp) cardTemp.innerText = val.toFixed(1) + "°";
+            allCards[i].style.borderBottom = "3px solid " + color;
+        }
+        const inputEl = document.getElementById("inTemp" + (i + 1));
+        if (inputEl) inputEl.value = val;
+    }
+}
+
+// บันทึกตัวเลขใหม่ลง Google Sheets
+async function updateTemps() {
+    let newVals = [];
+    for (let i = 0; i < 6; i++) {
+        const inputEl = document.getElementById("inTemp" + (i + 1));
+        const val = inputEl ? parseFloat(inputEl.value) : tempDatabase[activeTime][i];
+        tempDatabase[activeTime][i] = isNaN(val) ? tempDatabase[activeTime][i] : val;
+        newVals.push(tempDatabase[activeTime][i]);
+    }
+    showTime(activeTime);
+    
+    await fetch(SCRIPT_URL, {
+        method: "POST",
+        body: JSON.stringify({ action: "updateTemp", time: activeTime, values: newVals })
+    });
+    alert("✅ บันทึกอุณหภูมิเวลา " + activeTime + " น. ลง Google Sheets เรียบร้อยแล้ว!");
+}
+
+loadFromSheet();
+</script>
